@@ -63,6 +63,7 @@ final class HandTracker {
     private final byte[] uPlane = new byte[W * H];
     private final byte[] vPlane = new byte[W * H];
     private int sensorRotation = 270;
+    private int previewRotation = 180;
     private long lastTimestamp = 0;
     private boolean running, started;
 
@@ -138,8 +139,7 @@ final class HandTracker {
             float pinch = Math3D.clamp(1f - pinchDist / Math.max(handSize * 0.65f, 0.02f), 0f, 1f);
             float palmX = (wristX + lm.get(9).x()) * 0.5f;
             float palmY = (wristY + lm.get(9).y()) * 0.5f;
-            // Front camera is mirrored: flip X so movement matches the real hand
-            palmX = 1f - palmX;
+            // Preview is mirrored like a selfie camera, so screen X maps directly to hand X
             float aimX = ((indexX + middleX) * 0.5f - wristX);
             float aimY = ((indexY + middleY) * 0.5f - wristY);
             float roll = (float) Math.atan2(pinkyY - indexY, pinkyX - indexX);
@@ -154,7 +154,7 @@ final class HandTracker {
             float[] aim = isLeft ? t.leftAim : t.rightAim;
             pos[0] = (palmX - 0.5f) * 2f;
             pos[1] = (0.5f - palmY) * 2f;
-            aim[0] = -aimX * 2f;
+            aim[0] = aimX * 2f;
             aim[1] = aimY * 2f;
             if (isLeft) {
                 t.leftPinch = pinch; t.leftAds = ads;
@@ -192,6 +192,13 @@ final class HandTracker {
                         camId = id;
                         Integer rot = cc.get(CameraCharacteristics.SENSOR_ORIENTATION);
                         if (rot != null) sensorRotation = rot;
+                        int displayRot = 0;
+                        try {
+                            android.view.Display disp = ((android.view.WindowManager)
+                                    ctx.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
+                            displayRot = disp.getRotation() * 90;
+                        } catch (Exception ignored) {}
+                        previewRotation = (sensorRotation - displayRot + 360) % 360;
                         break;
                     }
                 }
@@ -239,8 +246,8 @@ final class HandTracker {
             // Rotate to upright for the model and preview
             Canvas c = new Canvas(rotBitmap);
             Matrix m = new Matrix();
-            m.postRotate(sensorRotation);
             m.postScale(-1f, 1f, W * 0.5f, H * 0.5f);
+            m.postRotate(previewRotation);
             c.drawBitmap(rgbBitmap, m, null);
             previewBitmap = rotBitmap;
 

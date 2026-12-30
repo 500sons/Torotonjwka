@@ -121,6 +121,7 @@ final class GameRenderer implements GLSurfaceView.Renderer {
             GLES30.glViewport(0, 0, width, height);
             GLES30.glDisable(GLES30.GL_DEPTH_TEST);
             GLES30.glDisable(GLES30.GL_CULL_FACE);
+            disableExtraAttribs();
             GLES30.glUseProgram(postProg);
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
             GLES30.glUniform1i(postU[0], 0);
@@ -204,6 +205,7 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         // Sky
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         GLES30.glDisable(GLES30.GL_CULL_FACE);
+        disableExtraAttribs();
         GLES30.glUseProgram(skyProg);
         GLES30.glUniformMatrix4fv(skyU[0], 1, false, invVP, 0);
         GLES30.glUniform3fv(skyU[1], 1, sunDir, 0);
@@ -400,7 +402,13 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         batch.flush(vmVP, hudTex, false, 0.92f);
     }
 
+    private static void disableExtraAttribs() {
+        GLES30.glDisableVertexAttribArray(3);
+        GLES30.glDisableVertexAttribArray(4);
+    }
+
     private void bindQuadAttribs(int prog) {
+        disableExtraAttribs();
         int pos = GL.attrib(prog, "aPos");
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadMesh.vbo);
         GLES30.glEnableVertexAttribArray(pos);

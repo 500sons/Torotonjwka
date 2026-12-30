@@ -60,6 +60,8 @@ final class SpriteBatch {
         GLES30.glUniform1f(uUseTexLoc, tex != 0 ? 1f : 0f);
         GLES30.glUniform1f(uAlphaLoc, alpha);
         Textures.bindUnit(0, tex);
+        GLES30.glDisableVertexAttribArray(3);
+        GLES30.glDisableVertexAttribArray(4);
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo);
         fb.clear();
         fb.put(data, 0, verts * STRIDE).position(0);
