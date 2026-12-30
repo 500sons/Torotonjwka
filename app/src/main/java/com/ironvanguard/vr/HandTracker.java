@@ -72,7 +72,7 @@ final class HandTracker {
         void start() {
         if (started) return;
         started = true;
-        thread.start();
+        if (!thread.isAlive()) thread.start();
         handler = new Handler(thread.getLooper());
         initMediaPipe();
         handler.post(this::openCamera);
@@ -349,13 +349,15 @@ final class HandTracker {
 
     void stop() {
         running = false;
-        if (instance == this) instance = null;
+        started = false;
+        instance = null;
         try {
             if (session != null) session.close();
             if (cameraDevice != null) cameraDevice.close();
             if (reader != null) reader.close();
             if (landmarker != null) landmarker.close();
         } catch (Exception ignored) {}
-        thread.quitSafely();
+        session = null;
+        cameraDevice = null;
     }
 }

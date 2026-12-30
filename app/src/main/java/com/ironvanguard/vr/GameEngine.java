@@ -163,6 +163,7 @@ final class GameEngine implements BotContext {
         time += dt;
         waveTime += dt;
         hitMarkerTime = Math.max(0f, hitMarkerTime - dt);
+        killFeedTime = Math.max(0f, killFeedTime - dt);
         damageFlash = Math.max(0f, damageFlash - dt * 1.8f);
 
         updateOrientation(dt);

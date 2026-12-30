@@ -77,7 +77,12 @@ final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void recreateEyeTargets() {
-        if (eyeLeft != null) { eyeLeft = null; eyeRight = null; }
+        if (eyeLeft != null) {
+            GLES30.glDeleteFramebuffers(2, new int[]{eyeLeft.fbo, eyeRight.fbo}, 0);
+            GLES30.glDeleteTextures(2, new int[]{eyeLeft.colorTex, eyeRight.colorTex}, 0);
+            GLES30.glDeleteTextures(2, new int[]{eyeLeft.depthTex, eyeRight.depthTex}, 0);
+            eyeLeft = null; eyeRight = null;
+        }
         int scale = engine.settings.quality == 0 ? 2 : (engine.settings.quality == 1 ? 1 : 1);
         // Higher quality renders eye targets closer to native resolution
         float resScale = engine.settings.quality == 2 ? 1.0f : (engine.settings.quality == 1 ? 0.82f : 0.62f);
@@ -483,7 +488,6 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         hudCanvas.drawString(mode + (engine.settings.vrMode ? " · VR" : " · ЭКРАН")
                 + " · " + Settings.difficultyName(engine.settings.difficulty), 20, 48, p);
         if (engine.killFeedTime > 0f) {
-            engine.killFeedTime -= 0.016f;
             p.setTextAlign(Paint.Align.RIGHT);
             p.setColor(engine.headshotFeed ? Color.parseColor("#FF7A4A") : Color.WHITE);
             p.setTextSize(12f);

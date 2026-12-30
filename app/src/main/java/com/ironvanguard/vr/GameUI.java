@@ -104,6 +104,7 @@ final class GameUI {
         menuLayer.removeAllViews();
         menuLayer.addView(v, new FrameLayout.LayoutParams(-1, -1));
         menuVisible = true;
+        engine.paused = true;
         touchLayer.setVisibility(View.GONE);
         pipView.setVisibility(View.GONE);
     }
