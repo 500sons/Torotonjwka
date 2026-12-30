@@ -7,7 +7,6 @@ import android.graphics.Paint;
 import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
-import android.opengl.Matrix;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -411,75 +410,76 @@ final class GameRenderer implements GLSurfaceView.Renderer {
     /** Draws the crisp tactical HUD onto a texture visible in both VR eyes. */
     private void drawHudCanvas() {
         hudCanvas.drawColor(Color.TRANSPARENT);
-        p.setStyle(Paint.Style.FILL);
+        p.setStyle(Paint.Style.STROKE);
         p.setColor(Color.WHITE);
-        float cx = 320f, cy = 180f + engine.handAimY * 26f;
-        cx += engine.handAimX * 34f;
+        float cx = 320f + engine.handAimX * 34f;
+        float cy = 180f + engine.handAimY * 26f;
         WeaponDef.Instance w = engine.weapons[engine.currentWeapon];
         float spread = 8f + w.def.spreadHip * 240f + w.kickPitch * 600f + w.sway * 9f;
         if (engine.ads) spread *= 0.45f;
         p.setStrokeWidth(2.2f);
         p.setColor(engine.ads ? Color.parseColor("#FFD280") : Color.parseColor("#E8F0F4"));
-        p.drawLine(cx - spread - 12, cy, cx - spread, cy, p);
-        p.drawLine(cx + spread, cy, cx + spread + 12, cy, p);
-        p.drawLine(cx, cy - spread - 12, cx, cy - spread, p);
-        p.drawLine(cx, cy + spread, cx, cy + spread + 12, p);
+        hudCanvas.drawLine(cx - spread - 12, cy, cx - spread, cy, p);
+        hudCanvas.drawLine(cx + spread, cy, cx + spread + 12, cy, p);
+        hudCanvas.drawLine(cx, cy - spread - 12, cx, cy - spread, p);
+        hudCanvas.drawLine(cx, cy + spread, cx, cy + spread + 12, p);
         p.setStyle(Paint.Style.FILL);
-        p.drawCircle(cx, cy, 1.8f, p);
+        hudCanvas.drawCircle(cx, cy, 1.8f, p);
         if (engine.hitMarkerTime > 0f) {
             p.setColor(engine.headshotFeed ? Color.parseColor("#FF5A36") : Color.WHITE);
             p.setStrokeWidth(2.6f);
-            p.drawLine(cx-10, cy-10, cx-4, cy-4, p);
-            p.drawLine(cx+10, cy-10, cx+4, cy-4, p);
-            p.drawLine(cx-10, cy+10, cx-4, cy+4, p);
-            p.drawLine(cx+10, cy+10, cx+4, cy+4, p);
+            p.setStyle(Paint.Style.STROKE);
+            hudCanvas.drawLine(cx-10, cy-10, cx-4, cy-4, p);
+            hudCanvas.drawLine(cx+10, cy-10, cx+4, cy-4, p);
+            hudCanvas.drawLine(cx-10, cy+10, cx-4, cy+4, p);
+            hudCanvas.drawLine(cx+10, cy+10, cx+4, cy+4, p);
+            p.setStyle(Paint.Style.FILL);
         }
         // Health bar
-        p.setStyle(Paint.Style.FILL);
         p.setColor(Color.parseColor("#AA111820"));
-        p.fillRect(14, 304, 174, 344);
+        hudCanvas.drawRect(14, 302, 184, 346, p);
         p.setColor(Color.parseColor("#233039"));
-        p.fillRect(20, 328, 160, 10);
+        hudCanvas.drawRect(20, 328, 180, 338, p);
         p.setColor(engine.health > 35 ? Color.parseColor("#5BE08A") : Color.parseColor("#FF5540"));
-        p.fillRect(20, 328, 160 * (engine.health / 100f), 10);
+        hudCanvas.drawRect(20, 328, 20 + 160f * (engine.health / 100f), 338, p);
         p.setColor(Color.WHITE);
         p.setTextSize(14f);
-        p.drawString("HP " + (int) engine.health, 20, 322);
+        hudCanvas.drawString("HP " + (int) engine.health, 20, 322, p);
         // Ammo & weapon
         p.setColor(Color.parseColor("#AA111820"));
-        p.fillRect(446, 292, 180, 56);
+        hudCanvas.drawRect(446, 292, 626, 348, p);
         p.setTextAlign(Paint.Align.RIGHT);
         p.setColor(Color.parseColor("#FFA858"));
         p.setTextSize(28f);
-        p.drawString(w.mag + " / " + w.reserve, 616, 320);
+        hudCanvas.drawString(w.mag + " / " + w.reserve, 616, 320, p);
         p.setColor(Color.WHITE);
         p.setTextSize(12f);
-        p.drawString(w.def.name, 616, 338);
+        hudCanvas.drawString(w.def.name, 616, 338, p);
         p.setTextAlign(Paint.Align.LEFT);
         if (w.reloadLeft > 0f) {
             p.setColor(Color.parseColor("#FFD280"));
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(15f);
-            p.drawString("ПЕРЕЗАРЯДКА...", cx, cy + 52);
+            hudCanvas.drawString("ПЕРЕЗАРЯДКА...", cx, cy + 52, p);
             p.setTextAlign(Paint.Align.LEFT);
         }
         // Top status
         p.setColor(Color.parseColor("#AA111820"));
-        p.fillRect(12, 10, 250, 52);
+        hudCanvas.drawRect(12, 10, 262, 62, p);
         p.setTextSize(13f);
         p.setColor(Color.parseColor("#FFA858"));
-        p.drawString("ВОЛНА " + engine.wave + "   УБИЙСТВА " + engine.kills, 20, 30);
+        hudCanvas.drawString("ВОЛНА " + engine.wave + "   УБИЙСТВА " + engine.kills, 20, 30, p);
         p.setColor(Color.WHITE);
         p.setTextSize(10f);
         String mode = engine.controlMode == 2 ? "ТРЕКИНГ РУК" : (engine.controlMode == 1 ? "ГЕЙМПАД" : "СЕНСОР");
-        p.drawString(mode + (engine.settings.vrMode ? " · VR" : " · ЭКРАН")
-                + " · " + Settings.difficultyName(engine.settings.difficulty), 20, 48);
+        hudCanvas.drawString(mode + (engine.settings.vrMode ? " · VR" : " · ЭКРАН")
+                + " · " + Settings.difficultyName(engine.settings.difficulty), 20, 48, p);
         if (engine.killFeedTime > 0f) {
             engine.killFeedTime -= 0.016f;
             p.setTextAlign(Paint.Align.RIGHT);
             p.setColor(engine.headshotFeed ? Color.parseColor("#FF7A4A") : Color.WHITE);
             p.setTextSize(12f);
-            p.drawString(engine.killFeedText, 624, 28);
+            hudCanvas.drawString(engine.killFeedText, 624, 28, p);
             p.setTextAlign(Paint.Align.LEFT);
         }
         if (engine.damageFlash > 0f) {
@@ -487,18 +487,18 @@ final class GameRenderer implements GLSurfaceView.Renderer {
             p.setColor(Color.argb(a, 220, 30, 20));
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(26f);
-            p.drawRect(0, 0, 640, 360);
+            hudCanvas.drawRect(0, 0, 640, 360, p);
             p.setStyle(Paint.Style.FILL);
         }
         if (!engine.alive) {
             p.setColor(Color.parseColor("#CC220C0C"));
-            p.fillRect(0, 0, 640, 360);
+            hudCanvas.drawRect(0, 0, 640, 360, p);
             p.setTextAlign(Paint.Align.CENTER);
             p.setColor(Color.WHITE);
             p.setTextSize(30f);
-            p.drawString("ВЫ ПОГИБЛИ", 320, 168);
+            hudCanvas.drawString("ВЫ ПОГИБЛИ", 320, 168, p);
             p.setTextSize(14f);
-            p.drawString("ВОЗРОЖДЕНИЕ ЧЕРЕЗ " + Math.max(0, (int) (3.5f - engine.deathTimer)) + " СЕК", 320, 198);
+            hudCanvas.drawString("ВОЗРОЖДЕНИЕ ЧЕРЕЗ " + Math.max(0, (int) (3.5f - engine.deathTimer)) + " СЕК", 320, 198, p);
             p.setTextAlign(Paint.Align.LEFT);
         }
     }

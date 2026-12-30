@@ -1,13 +1,12 @@
 package com.ironvanguard.vr;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
-import android.hardware.Camera;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.media.Image;
@@ -69,8 +68,7 @@ final class HandTracker {
 
     HandTracker(Context context) { ctx = context; }
 
-    @SuppressLint("MissingPermission")
-    void start() {
+        void start() {
         if (started) return;
         started = true;
         thread.start();
@@ -116,7 +114,7 @@ final class HandTracker {
                     .setMinHandPresenceConfidence(0.5f)
                     .setMinTrackingConfidence(0.5f)
                     .setResultListener((result, ts) -> onResult(result))
-                    .setErrorListener(e -> Log.w(TAG, "Hand inference error: " + e.getMessage()))
+                    .setErrorListener(e -> Log.w(TAG, "Hand inference error: " + e))
                     .build();
         }
     }
@@ -180,8 +178,7 @@ final class HandTracker {
 
     static HandTracker instance;
 
-    @SuppressLint("MissingPermission")
-    private void openCamera() {
+        private void openCamera() {
         running = true;
         instance = this;
         try {
@@ -281,9 +278,9 @@ final class HandTracker {
                 int y = yPlane[yBase + i] & 255;
                 int u = (uPlane[uvBase + (i / 2) * uStep] & 255) - 128;
                 int v = (vPlane[vvBase + (i / 2) * vStep] & 255) - 128;
-                int r = Math3D.clamp((int) (y + 1.402f * v), 0, 255);
-                int g = Math3D.clamp((int) (y - 0.344f * u - 0.714f * v), 0, 255);
-                int b = Math3D.clamp((int) (y + 1.772f * u), 0, 255);
+                int r = (int) Math3D.clamp(y + 1.402f * v, 0f, 255f);
+                int g = (int) Math3D.clamp(y - 0.344f * u - 0.714f * v, 0f, 255f);
+                int b = (int) Math3D.clamp(y + 1.772f * u, 0f, 255f);
                 pixels[j * w + i] = 0xFF000000 | (b << 16) | (g << 8) | r;
             }
         }

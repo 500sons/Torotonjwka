@@ -40,7 +40,8 @@ final class GameEngine implements BotContext {
     boolean trigger, adsHeld, reloadPressed, jumpPressed, crouchHeld, sprintHeld;
     int currentWeapon = WeaponDef.AK74;
     final WeaponDef.Instance[] weapons = new WeaponDef.Instance[WeaponDef.COUNT];
-    boolean ads, adsSmooth;
+    boolean ads;
+    float adsSmooth;
     float viewmodelX, viewmodelY, handAimX, handAimY, viewRoll;
     float viewKickPitch, viewKickYaw;
     boolean inventoryOpen;

@@ -40,7 +40,7 @@ final class Bot {
         strafeDir = (id % 2 == 0) ? 1f : -1f;
     }
 
-    void spawn(float x, float z, int difficulty, Math3D.Rng rng) {
+    void spawn(float x, float z, float difficulty, Math3D.Rng rng) {
         pos[0] = x; pos[1] = 0f; pos[2] = z;
         yaw = rng.range(-Math3D.PI, Math3D.PI);
         pitch = 0f;

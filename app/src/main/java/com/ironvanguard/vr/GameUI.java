@@ -2,6 +2,7 @@ package com.ironvanguard.vr;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -27,8 +28,8 @@ final class GameUI {
     private final GameEngine engine;
     private final Settings settings;
     private final FrameLayout root;
-    private final View touchLayer;
-    private final View menuLayer;
+    private final FrameLayout touchLayer;
+    private final FrameLayout menuLayer;
     private final PipView pipView;
     private GameRenderer renderer;
 
@@ -44,7 +45,8 @@ final class GameUI {
         this.engine = engine;
         this.settings = settings;
         this.root = root;
-        touchLayer = new TouchView(activity);
+        touchLayer = new FrameLayout(activity);
+        touchLayer.addView(new TouchView(activity), new FrameLayout.LayoutParams(-1, -1));
         root.addView(touchLayer, new FrameLayout.LayoutParams(-1, -1));
         pipView = new PipView(activity);
         FrameLayout.LayoutParams pipParams = new FrameLayout.LayoutParams(150, 112);

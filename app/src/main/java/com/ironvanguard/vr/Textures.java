@@ -41,10 +41,10 @@ final class Textures {
     }
 
     private static int pack(float r, float g, float b, float a) {
-        int R = Math3D.clamp((int) (r * 255), 0, 255);
-        int G = Math3D.clamp((int) (g * 255), 0, 255);
-        int B = Math3D.clamp((int) (b * 255), 0, 255);
-        int A = Math3D.clamp((int) (a * 255), 0, 255);
+        int R = (int) Math3D.clamp(r * 255f, 0f, 255f);
+        int G = (int) Math3D.clamp(g * 255f, 0f, 255f);
+        int B = (int) Math3D.clamp(b * 255f, 0f, 255f);
+        int A = (int) Math3D.clamp(a * 255f, 0f, 255f);
         return (A << 24) | (B << 16) | (G << 8) | R;
     }
 

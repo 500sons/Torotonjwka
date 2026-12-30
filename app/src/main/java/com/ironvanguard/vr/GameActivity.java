@@ -72,8 +72,8 @@ public class GameActivity extends android.app.Activity implements InputManager.I
 
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         if (inputManager != null) {
-            for (InputDevice d : inputManager.getInputDeviceIds()) {
-                InputDevice dev = inputManager.getInputDevice(d);
+            for (int id : inputManager.getInputDeviceIds()) {
+                InputDevice dev = inputManager.getInputDevice(id);
                 if (dev != null && isGamepad(dev)) { gamepadConnected = true; break; }
             }
             inputManager.registerInputDeviceListener(this, uiHandler);
