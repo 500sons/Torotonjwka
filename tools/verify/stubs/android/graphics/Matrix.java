@@ -1,0 +1,1 @@
+package android.graphics; public class Matrix { public void postRotate(float d){} public void postScale(float sx,float sy,float px,float py){} }

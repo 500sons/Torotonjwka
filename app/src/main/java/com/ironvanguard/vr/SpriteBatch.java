@@ -65,7 +65,7 @@ final class SpriteBatch {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo);
         fb.clear();
         fb.put(data, 0, verts * STRIDE).position(0);
-        android.opengl.GLES20.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, fb);
+        android.opengl.GLES20.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, verts * STRIDE * 4, fb);
         GLES30.glEnableVertexAttribArray(posLoc);
         GLES30.glVertexAttribPointer(posLoc, 3, GLES30.GL_FLOAT, false, STRIDE * 4, 0);
         GLES30.glEnableVertexAttribArray(uvLoc);

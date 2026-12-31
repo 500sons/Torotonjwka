@@ -1,0 +1,1 @@
+package android.opengl; public class GLUtils { public static void texImage2D(int t,int l,android.graphics.Bitmap b,int b2){} public static void texSubImage2D(int t,int l,int x,int y,android.graphics.Bitmap b){} }

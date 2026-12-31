@@ -1,0 +1,1 @@
+package android.os; public class Handler { public Handler(){} public Handler(Looper l){} public boolean post(java.lang.Runnable r){return true;} }

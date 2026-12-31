@@ -1,0 +1,1 @@
+package android.graphics; public class Color { public static final int WHITE=0xFFFFFFFF, BLACK=0xFF000000, TRANSPARENT=0; public static int argb(int a,int r,int g,int b){return 0;} public static int parseColor(String s){return 0;} }

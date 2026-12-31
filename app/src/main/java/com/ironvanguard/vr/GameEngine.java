@@ -42,11 +42,19 @@ final class GameEngine implements BotContext {
     final WeaponDef.Instance[] weapons = new WeaponDef.Instance[WeaponDef.COUNT];
     boolean ads;
     float adsSmooth;
-    float viewmodelX, viewmodelY, handAimX, handAimY, viewRoll;
+    float viewmodelX, viewmodelY, handAimX, handAimY, viewRoll, handDepth;
     float viewKickPitch, viewKickYaw;
     boolean inventoryOpen;
     boolean palmWasOpen;
     int controlMode = 0; // 0 touch, 1 gamepad, 2 hand tracking
+
+    // Bullet-time and dodge
+    boolean slowMoHeld, slowMoRequested, dodgeRequested;
+    float timeScale = 1f, slowMoEnergy = 1f;
+    float dodgeTimer, dodgeCooldown, dodgeInvuln, dodgeLean;
+    float dodgeDirX, dodgeDirZ, dodgePendingDir;
+    String combatHint = "";
+    float combatHintTime;
 
     // Gyroscope head orientation
     private final SensorManager sensorManager;
@@ -160,20 +168,25 @@ final class GameEngine implements BotContext {
     void update(float dt) {
         if (dt > 0.06f) dt = 0.06f;
         if (!running || paused) return;
-        time += dt;
-        waveTime += dt;
+        updateTimeScale(dt);
+        float simDt = dt * timeScale;
+        time += simDt;
+        waveTime += simDt;
         hitMarkerTime = Math.max(0f, hitMarkerTime - dt);
-        killFeedTime = Math.max(0f, killFeedTime - dt);
-        damageFlash = Math.max(0f, damageFlash - dt * 1.8f);
+        killFeedTime = Math.max(0f, killFeedTime - simDt);
+        combatHintTime = Math.max(0f, combatHintTime - dt);
+        damageFlash = Math.max(0f, damageFlash - simDt * 1.8f);
 
         updateOrientation(dt);
         updateHandTracking(dt);
+        // The player keeps full control speed during bullet-time; the world slows down
+        updateDodge(dt);
         updatePlayerMovement(dt);
         updateWeapon(dt);
-        updateRockets(dt);
+        updateRockets(simDt);
         for (int i = bots.size() - 1; i >= 0; i--) {
             Bot b = bots.get(i);
-            b.update(dt, this);
+            b.update(simDt, this);
             if (!b.visible && !b.alive) {
                 // Respawn dead bots to keep the arena active
                 if (time - b.deathTime > (settings.stationaryNpcs ? 11f : 5.5f)) {
@@ -182,7 +195,7 @@ final class GameEngine implements BotContext {
                 }
             }
         }
-        effects.update(dt);
+        effects.update(simDt);
 
         if (alive) {
             regenTimer += dt;
@@ -199,7 +212,73 @@ final class GameEngine implements BotContext {
         if (ui != null) ui.updateHud(this);
         reloadPressed = false;
         jumpPressed = false;
+        slowMoRequested = false;
+        dodgeRequested = false;
     }
+
+    /** Bullet-time: hold the key/button (or double-tap) to slow the arena while aim stays sharp. */
+    private void updateTimeScale(float dt) {
+        boolean want = settings.slowMotionEnabled && (slowMoHeld || slowMoRequested);
+        if (want && slowMoEnergy > 0.02f) {
+            slowMoEnergy = Math.max(0f, slowMoEnergy - dt * 0.30f);
+            timeScale = Math3D.lerp(timeScale, 0.32f, Math3D.clamp(dt * 9f, 0f, 1f));
+        } else {
+            slowMoEnergy = Math.min(1f, slowMoEnergy + dt * 0.16f);
+            timeScale = Math3D.lerp(timeScale, 1f, Math3D.clamp(dt * 7f, 0f, 1f));
+        }
+        timeScale = Math3D.clamp(timeScale, 0.30f, 1f);
+    }
+
+    /** Side-step dodge with a short invulnerability window; triggers from input, fist gesture or shake. */
+    private void updateDodge(float dt) {
+        dodgeCooldown = Math.max(0f, dodgeCooldown - dt);
+        dodgeInvuln = Math.max(0f, dodgeInvuln - dt);
+        float handDodge = 0f;
+        if (settings.handTracking && handTracker != null && handTracker.trackingActive) {
+            if (handTracker.dodgeLeft()) handDodge = -1f;
+            else if (handTracker.dodgeRight()) handDodge = 1f;
+        }
+        if ((dodgeRequested || handDodge != 0f) && dodgeCooldown <= 0f && alive && !inventoryOpen) {
+            dodgeCooldown = 1.15f;
+            dodgeTimer = 0.30f;
+            dodgeInvuln = 0.42f;
+            float dir = handDodge != 0f ? handDodge
+                    : (dodgePendingDir != 0f ? dodgePendingDir
+                    : (Math.abs(moveX) > 0.25f ? Math.signum(moveX) : 1f));
+            dodgeDirX = dir;
+            dodgeDirZ = (dodgePendingDir != 0f || Math.abs(moveX) > 0.25f) ? 0f : (moveY < -0.2f ? -1f : 1f);
+            dodgePendingDir = 0f;
+            dodgeLean = 0f;
+            sound.play(SoundEngine.FOOTSTEP, 0.5f, dir * 0.6f, 1.35f);
+            setCombatHint("УКЛОНЕНИЕ · неуязвимость 0.4 с");
+        }
+        if (dodgeTimer > 0f) {
+            dodgeTimer = Math.max(0f, dodgeTimer - dt);
+            float[] right = new float[3], fwd = new float[3];
+            Math3D.right(right, yaw);
+            Math3D.forward(fwd, yaw, 0f);
+            float step = 13.5f * dt;
+            pos[0] += (right[0] * dodgeDirX + fwd[0] * dodgeDirZ * 0.75f) * step;
+            pos[2] += (right[2] * dodgeDirX + fwd[2] * dodgeDirZ * 0.75f) * step;
+            world.resolveHorizontal(pos, 0.36f, eyeHeight + 0.15f);
+        }
+        float targetLean = dodgeTimer > 0f ? -dodgeDirX * 0.16f : 0f;
+        dodgeLean = Math3D.lerp(dodgeLean, targetLean, Math3D.clamp(dt * 12f, 0f, 1f));
+    }
+
+    void requestDodge(float dirX) {
+        dodgeRequested = true;
+        dodgePendingDir = dirX == 0f ? 0f : Math.signum(dirX);
+    }
+
+    void setCombatHint(String text) {
+        combatHint = text;
+        combatHintTime = 1.6f;
+    }
+
+    /** 0..1 fraction of the bullet-time bar, used by the HUD. */
+    float slowMoFraction() { return slowMoEnergy; }
+    boolean dodgeReady() { return dodgeCooldown <= 0f; }
 
     private void updateOrientation(float dt) {
         if (settings.vrMode && gyroAvailable && useGyro) {
@@ -234,8 +313,13 @@ final class GameEngine implements BotContext {
             float tx = Math3D.clamp(handTracker.leftPos[0] + handTracker.rightPos[0], -1.6f, 1.6f) * 0.5f;
             float ty = Math3D.clamp(handTracker.leftPos[1] + handTracker.rightPos[1], -1.6f, 1.6f) * 0.5f;
             float conf = Math.max(handTracker.leftConfidence, handTracker.rightConfidence);
-            handAimX = Math3D.lerp(handAimX, tx * 0.45f * conf, Math3D.clamp(dt * 10f, 0f, 1f));
-            handAimY = Math3D.lerp(handAimY, ty * 0.35f * conf, Math3D.clamp(dt * 10f, 0f, 1f));
+            // Pointing direction adds fine aim on top of palm position
+            float steerX = Math3D.clamp(handTracker.leftAim[0] + handTracker.rightAim[0], -1.4f, 1.4f);
+            float steerY = Math3D.clamp(handTracker.leftAim[1] + handTracker.rightAim[1], -1.4f, 1.4f);
+            handAimX = Math3D.lerp(handAimX, (tx * 0.45f + steerX * 0.22f) * conf, Math3D.clamp(dt * 10f, 0f, 1f));
+            handAimY = Math3D.lerp(handAimY, (ty * 0.35f + steerY * 0.20f) * conf, Math3D.clamp(dt * 10f, 0f, 1f));
+            handDepth = Math3D.lerp(handDepth,
+                    (handTracker.leftDepth + handTracker.rightDepth) * 0.5f, Math3D.clamp(dt * 8f, 0f, 1f));
             viewRoll = Math3D.lerp(viewRoll, -handTracker.rightRoll * 0.25f, dt * 6f);
             if (settings.handTracking && handTracker.openPalmGesture && !palmWasOpen && ui != null) {
                 ui.onOpenPalmGesture();
@@ -245,6 +329,7 @@ final class GameEngine implements BotContext {
             palmWasOpen = false;
             handAimX *= (float) Math.exp(-dt * 4f);
             handAimY *= (float) Math.exp(-dt * 4f);
+            handDepth *= (float) Math.exp(-dt * 4f);
             viewRoll *= (float) Math.exp(-dt * 4f);
         }
     }
@@ -488,6 +573,10 @@ final class GameEngine implements BotContext {
 
     @Override public void damagePlayer(float amount, float[] fromPos) {
         if (!alive || amount <= 0f) return;
+        if (dodgeInvuln > 0f) {
+            setCombatHint("УКЛОНЕНИЕ · промах");
+            return;
+        }
         health = Math.max(0f, health - amount);
         regenTimer = 0f;
         damageFlash = Math.min(1f, damageFlash + amount / 35f);

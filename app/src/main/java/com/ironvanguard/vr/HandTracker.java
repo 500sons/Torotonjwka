@@ -26,6 +26,8 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark;
+
 /**
  * Camera-based hand tracking: MediaPipe 21-landmark hand model with an offline
  * YCbCr computer-vision fallback. Maps gestures to trigger / ADS / weapon switch
@@ -39,15 +41,28 @@ final class HandTracker {
     final float[] rightPos = new float[]{0,0};
     final float[] leftAim = new float[]{0,0};
     final float[] rightAim = new float[]{0,0};
+    final float[] leftWrist = new float[]{0,0};
+    final float[] rightWrist = new float[]{0,0};
+    final float[] leftFingers = new float[5];   // 0..1 extension per finger
+    final float[] rightFingers = new float[5];
     float leftPinch, rightPinch;
     float leftConfidence, rightConfidence;
     float leftRoll, rightRoll;
+    float leftDepth, rightDepth;                // normalized z (closer = larger)
     boolean leftAds, rightAds;
+    boolean leftFist, rightFist;
+    boolean leftOpenPalm, rightOpenPalm;
     boolean openPalmGesture;
     boolean trackingActive;
     String status = "Ожидание камеры";
     volatile Bitmap previewBitmap;
     boolean useMediaPipe;
+
+    // One-Euro low-pass filter state per hand for smooth, low-latency landmarks
+    private final float[] filtLeft = new float[6];
+    private final float[] filtRight = new float[6];
+    private final boolean[] filtInit = new boolean[2];
+    private long lastResultMs;
 
     private final Context ctx;
     private final HandlerThread thread = new HandlerThread("VanguardHandTracker");
@@ -111,8 +126,8 @@ final class HandTracker {
                     .setBaseOptions(base)
                     .setRunningMode(RunningMode.LIVE_STREAM)
                     .setNumHands(2)
-                    .setMinHandDetectionConfidence(0.5f)
-                    .setMinHandPresenceConfidence(0.5f)
+                    .setMinHandDetectionConfidence(0.45f)
+                    .setMinHandPresenceConfidence(0.45f)
                     .setMinTrackingConfidence(0.5f)
                     .setResultListener((result, ts) -> onResult(result))
                     .setErrorListener(e -> Log.w(TAG, "Hand inference error: " + e))
@@ -124,16 +139,22 @@ final class HandTracker {
         // Results are dispatched on the MediaPipe callback thread; stored via HandTracker.instance.
         HandTracker t = instance;
         if (t == null || result == null) return;
-        List<List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>> hands = result.landmarks();
+        long now = System.currentTimeMillis();
+        float dt = t.lastResultMs > 0 ? Math3D.clamp((now - t.lastResultMs) / 1000f, 0.004f, 0.10f) : 0.033f;
+        t.lastResultMs = now;
+        List<List<NormalizedLandmark>> hands = result.landmarks();
         t.leftConfidence = 0f; t.rightConfidence = 0f;
-        t.openPalmGesture = false;
-        for (List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark> lm : hands) {
+        t.leftPinch = 0f; t.rightPinch = 0f;
+        t.leftAds = false; t.rightAds = false;
+        t.leftFist = false; t.rightFist = false;
+        t.leftOpenPalm = false; t.rightOpenPalm = false;
+        boolean sawLeft = false, sawRight = false;
+        for (List<NormalizedLandmark> lm : hands) {
             if (lm == null || lm.size() < 21) continue;
             float wristX = lm.get(0).x(), wristY = lm.get(0).y();
             float thumbX = lm.get(4).x(), thumbY = lm.get(4).y();
             float indexX = lm.get(8).x(), indexY = lm.get(8).y();
             float middleX = lm.get(12).x(), middleY = lm.get(12).y();
-            float pinkyX = lm.get(20).x(), pinkyY = lm.get(20).y();
             float pinchDist = (float) Math.sqrt((thumbX-indexX)*(thumbX-indexX) + (thumbY-indexY)*(thumbY-indexY));
             float handSize = (float) Math.sqrt((wristX-middleX)*(wristX-middleX) + (wristY-middleY)*(wristY-middleY));
             float pinch = Math3D.clamp(1f - pinchDist / Math.max(handSize * 0.65f, 0.02f), 0f, 1f);
@@ -142,36 +163,65 @@ final class HandTracker {
             // Preview is mirrored like a selfie camera, so screen X maps directly to hand X
             float aimX = ((indexX + middleX) * 0.5f - wristX);
             float aimY = ((indexY + middleY) * 0.5f - wristY);
-            float roll = (float) Math.atan2(pinkyY - indexY, pinkyX - indexX);
-            boolean extended = dist(lm.get(6), lm.get(0)) > dist(lm.get(8), lm.get(0)) * 0.82f;
-            boolean ads = dist(lm.get(12), lm.get(0)) > dist(lm.get(10), lm.get(0)) * 1.15f && pinch < 0.35f;
-            if (pinch > 0.72f) t.openPalmGesture = false;
-            else if (extended && pinch < 0.25f) t.openPalmGesture = true;
+            float roll = (float) Math.atan2(lm.get(20).y() - indexY, lm.get(20).x() - indexX);
+            float depth = Math3D.clamp(-lm.get(9).z() * 5f, -1f, 1f);
 
-            // Assign to left/right by mirrored X position
+            // Per-finger extension: tip-to-wrist / PIP-to-wrist
+            int[] tips = {8, 12, 16, 20}, pips = {6, 10, 14, 18};
+            float[] fingers = new float[5];
+            fingers[0] = Math3D.clamp((dist(lm.get(4), lm.get(0)) / Math.max(dist(lm.get(3), lm.get(0)), 0.01f) - 0.75f) * 2.2f, 0f, 1f);
+            for (int f = 1; f < 5; f++) {
+                fingers[f] = clamp01(dist(lm.get(tips[f-1]), lm.get(0)) /
+                        Math.max(dist(lm.get(pips[f-1]), lm.get(0)), 0.01f) - 0.78f, 2.2f);
+            }
+            int extendedCount = 0;
+            for (float fe : fingers) if (fe > 0.55f) extendedCount++;
+            boolean ads = fingers[1] > 0.6f && fingers[2] < 0.4f && fingers[3] < 0.4f;
+            boolean fist = extendedCount <= 1;
+            boolean openPalm = extendedCount >= 4 && pinch < 0.35f;
+
             boolean isLeft = palmX < 0.5f;
+            if (t.leftConfidence > 0.2f && t.rightConfidence > 0.2f) {
+                if (isLeft && sawRight) isLeft = false;
+                else if (!isLeft && sawLeft) isLeft = true;
+            }
+            float[] raw = {(palmX - 0.5f) * 2f, (0.5f - palmY) * 2f, aimX * 2f, aimY * 2f, roll, depth};
+            float[] filt = isLeft ? t.filtLeft : t.filtRight;
+            float alphaPos = Math3D.clamp(dt * 16f, 0.25f, 0.85f);
+            float alphaAim = Math3D.clamp(dt * 28f, 0.45f, 0.95f);
+            int fi = isLeft ? 0 : 1;
+            if (!t.filtInit[fi]) { System.arraycopy(raw, 0, filt, 0, 6); t.filtInit[fi] = true; }
+            else for (int k = 0; k < 6; k++) filt[k] = Math3D.lerp(filt[k], raw[k], (k == 2 || k == 3) ? alphaAim : alphaPos);
+            float conf = Math3D.clamp((handSize - 0.045f) * 4.5f, 0.35f, 1f);
             float[] pos = isLeft ? t.leftPos : t.rightPos;
             float[] aim = isLeft ? t.leftAim : t.rightAim;
-            pos[0] = (palmX - 0.5f) * 2f;
-            pos[1] = (0.5f - palmY) * 2f;
-            aim[0] = aimX * 2f;
-            aim[1] = aimY * 2f;
+            float[] wrist = isLeft ? t.leftWrist : t.rightWrist;
+            pos[0] = filt[0]; pos[1] = filt[1];
+            aim[0] = filt[2]; aim[1] = filt[3];
+            wrist[0] = (wristX - 0.5f) * 2f; wrist[1] = (0.5f - wristY) * 2f;
+            System.arraycopy(fingers, 0, isLeft ? t.leftFingers : t.rightFingers, 0, 5);
             if (isLeft) {
-                t.leftPinch = pinch; t.leftAds = ads;
-                t.leftConfidence = Math3D.clamp(1f - handSize * 0.3f, 0.4f, 1f);
-                t.leftRoll = roll;
+                sawLeft = true;
+                t.leftPinch = pinch; t.leftAds = ads; t.leftFist = fist;
+                t.leftOpenPalm = openPalm; t.leftConfidence = conf;
+                t.leftRoll = filt[4]; t.leftDepth = filt[5];
             } else {
-                t.rightPinch = pinch; t.rightAds = ads;
-                t.rightConfidence = Math3D.clamp(1f - handSize * 0.3f, 0.4f, 1f);
-                t.rightRoll = roll;
+                sawRight = true;
+                t.rightPinch = pinch; t.rightAds = ads; t.rightFist = fist;
+                t.rightOpenPalm = openPalm; t.rightConfidence = conf;
+                t.rightRoll = filt[4]; t.rightDepth = filt[5];
             }
         }
+        if (!sawLeft) t.filtInit[0] = false;
+        if (!sawRight) t.filtInit[1] = false;
+        t.openPalmGesture = t.leftOpenPalm || t.rightOpenPalm;
         t.trackingActive = (t.leftConfidence + t.rightConfidence) > 0.1f;
-        if (t.trackingActive) t.status = "Руки распознаны";
+        if (t.trackingActive) t.status = "MediaPipe: " + (t.twoHands() ? "2 руки" : "1 рука") + " · 21 точка";
     }
 
-    private static float dist(com.google.mediapipe.tasks.components.containers.NormalizedLandmark a,
-                              com.google.mediapipe.tasks.components.containers.NormalizedLandmark b) {
+    private static float clamp01(float v, float max) { return Math3D.clamp(v / max, 0f, 1f); }
+
+    private static float dist(NormalizedLandmark a, NormalizedLandmark b) {
         float dx = a.x() - b.x(), dy = a.y() - b.y();
         return (float) Math.sqrt(dx*dx + dy*dy);
     }
@@ -335,8 +385,8 @@ final class HandTracker {
         boolean left = px < 0f;
         float[] pos = left ? leftPos : rightPos;
         pos[0] = px; pos[1] = py;
-        if (left) { leftPinch = pinch; leftConfidence = Math3D.clamp(count / 30f, 0.3f, 1f); leftAds = openness > 0.65f; }
-        else { rightPinch = pinch; rightConfidence = Math3D.clamp(count / 30f, 0.3f, 1f); rightAds = openness > 0.65f; }
+        if (left) { leftPinch = pinch; leftConfidence = Math3D.clamp(count / 30f, 0.3f, 1f); leftAds = openness > 0.65f; leftFist = openness < 0.3f; leftOpenPalm = openness > 0.78f; }
+        else { rightPinch = pinch; rightConfidence = Math3D.clamp(count / 30f, 0.3f, 1f); rightAds = openness > 0.65f; rightFist = openness < 0.3f; rightOpenPalm = openness > 0.78f; }
         openPalmGesture = openness > 0.8f;
         trackingActive = true;
         status = "CV-трекинг: рука найдена";
@@ -346,6 +396,9 @@ final class HandTracker {
     float trigger() { return Math.max(leftPinch, rightPinch); }
     boolean ads() { return leftAds || rightAds; }
     boolean twoHands() { return leftConfidence > 0.3f && rightConfidence > 0.3f; }
+    boolean dodgeLeft() { return leftFist && leftPos[0] < -0.25f; }
+    boolean dodgeRight() { return rightFist && rightPos[0] > 0.25f; }
+    boolean fistTrigger() { return leftFist || rightFist; }
 
     void stop() {
         running = false;

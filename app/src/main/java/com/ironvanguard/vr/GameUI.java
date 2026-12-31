@@ -138,7 +138,10 @@ final class GameUI {
         set.setOnClickListener(v -> showSettings());
         p.addView(set, match());
         p.addView(spacer(10));
-        p.addView(label("Управление: руки в камеру (щипок = огонь), сенсор,\nгеймпад/джойстик или экранные кнопки.\nВ VR: поворачивайте голову, нажмите экран для выстрела.",
+        p.addView(label("Управление: руки в камеру (щипок = огонь, кулак-рывок = уклонение),\nсенсор, геймпад/джойстик или экранные кнопки.\n"
+                        + "Замедление времени: Q / L3 / кнопка ЗАМЕДЛ.\n"
+                        + "Уклонение: V, Shift-рывок, R3 или кнопка УКЛОН.\n"
+                        + "В VR: поворачивайте голову, нажмите экран для выстрела.",
                 11f, Color.parseColor("#B8C4CC")));
         ScrollView sv = new ScrollView(activity);
         sv.setBackgroundColor(Color.parseColor("#B0060A0F"));
@@ -211,6 +214,12 @@ final class GameUI {
         }), match());
         p.addView(toggleRow("Инвертировать ось Y", settings.invertY, on -> {
             settings.invertY = on; settings.save();
+        }), match());
+        p.addView(toggleRow("Видимое тело (торс, руки, ноги)", settings.ownBody, on -> {
+            settings.ownBody = on; settings.save();
+        }), match());
+        p.addView(toggleRow("Замедление времени (bullet-time)", settings.slowMotionEnabled, on -> {
+            settings.slowMotionEnabled = on; engine.slowMoEnergy = on ? 1f : 0f; settings.save();
         }), match());
         p.addView(choiceRow("Сложность", Settings.difficultyName(settings.difficulty), () -> {
             settings.difficulty = (settings.difficulty + 1) % 4; settings.save(); showSettings();
@@ -370,6 +379,10 @@ final class GameUI {
         addAction("ИНВ", Gravity.TOP | Gravity.RIGHT, 190, 8, DARK, Color.WHITE,
                 () -> engine.inventoryOpen = true, null, () -> showInventory(false));
         addAction("☰", Gravity.TOP | Gravity.LEFT, 8, 8, DARK, ORANGE, () -> showPause(), null);
+        addAction("ЗАМЕДЛ", Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 24, DARK, Color.parseColor("#9FE4FF"),
+                () -> engine.slowMoHeld = true, () -> engine.slowMoHeld = false);
+        addAction("УКЛОН", Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 150, 24, DARK, Color.parseColor("#5BE08A"),
+                () -> { engine.requestDodge(0f); }, null);
         addAction("◀", Gravity.BOTTOM | Gravity.LEFT, 24, 130, DARK, Color.WHITE, () -> engine.cycleWeapon(-1), null);
         addAction("▶", Gravity.BOTTOM | Gravity.LEFT, 24, 200, DARK, Color.WHITE, () -> engine.cycleWeapon(1), null);
     }

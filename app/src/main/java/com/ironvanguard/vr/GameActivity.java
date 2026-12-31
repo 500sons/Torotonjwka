@@ -115,7 +115,7 @@ public class GameActivity extends android.app.Activity implements InputManager.I
     }
 
     @Override public void onInputDeviceAdded(int deviceId) {
-        InputDevice d = InputManager.getInstance().getInputDevice(deviceId);
+        InputDevice d = inputManager.getInputDevice(deviceId);
         if (d != null && isGamepad(d)) {
             gamepadConnected = true;
             engine.controlMode = 1;
@@ -201,6 +201,14 @@ public class GameActivity extends android.app.Activity implements InputManager.I
                     if (down) engine.cycleWeapon(1);
                     engine.controlMode = 1;
                     return true;
+                case KeyEvent.KEYCODE_BUTTON_THUMBL:
+                    engine.slowMoHeld = down;
+                    engine.controlMode = 1;
+                    return true;
+                case KeyEvent.KEYCODE_BUTTON_THUMBR:
+                    if (down) engine.requestDodge(0f);
+                    engine.controlMode = 1;
+                    return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT:
                     if (down) engine.cycleWeapon(-1);
                     return true;
@@ -221,6 +229,10 @@ public class GameActivity extends android.app.Activity implements InputManager.I
             case KeyEvent.KEYCODE_SHIFT_LEFT: engine.sprintHeld = down; return true;
             case KeyEvent.KEYCODE_C: engine.crouchHeld = down; return true;
             case KeyEvent.KEYCODE_ENTER: engine.trigger = down; return true;
+            case KeyEvent.KEYCODE_Q: engine.slowMoHeld = down; return true;
+            case KeyEvent.KEYCODE_V: if (down) engine.requestDodge(0f); return true;
+            case KeyEvent.KEYCODE_Z: if (down) engine.requestDodge(-1f); return true;
+            case KeyEvent.KEYCODE_X: if (down) engine.requestDodge(1f); return true;
             case KeyEvent.KEYCODE_ESCAPE: if (down) ui.showPause(); return true;
             case KeyEvent.KEYCODE_TAB: if (down) ui.showInventory(false); return true;
             case KeyEvent.KEYCODE_1: case KeyEvent.KEYCODE_2: case KeyEvent.KEYCODE_3:

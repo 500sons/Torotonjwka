@@ -1,0 +1,1 @@
+package android.content.res; public class AssetManager { public String[] list(String p){return null;} }

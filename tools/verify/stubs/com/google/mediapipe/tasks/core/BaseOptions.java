@@ -1,0 +1,1 @@
+package com.google.mediapipe.tasks.core; public class BaseOptions { public static class Builder { public Builder setModelAssetPath(String p){return this;} public BaseOptions build(){return new BaseOptions();} } public static Builder builder(){return new Builder();} }

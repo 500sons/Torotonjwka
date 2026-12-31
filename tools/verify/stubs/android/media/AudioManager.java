@@ -1,0 +1,1 @@
+package android.media; public class AudioManager { public static final int STREAM_MUSIC=3; public static final String PROPERTY_OUTPUT_SAMPLE_RATE="x"; public String getProperty(String k){return null;} }

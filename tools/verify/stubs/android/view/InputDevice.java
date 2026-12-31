@@ -1,0 +1,1 @@
+package android.view; public class InputDevice { public static final int SOURCE_GAMEPAD=1024, SOURCE_JOYSTICK=16777232; public int getSources(){return 0;} public String getName(){return "";} }

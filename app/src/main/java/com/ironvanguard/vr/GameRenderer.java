@@ -26,6 +26,7 @@ final class GameRenderer implements GLSurfaceView.Renderer {
     private int hudTex;
     private int width = 1, height = 1, eyeW = 1, eyeH = 1;
     private float lastFrame = 0f;
+    private float ownBob = 0f;
     private final float[] sunDir = Math3D.v3(0.42f, 0.72f, 0.55f);
     private static final float[] WHITE = new float[]{1,1,1};
 
@@ -100,6 +101,8 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         float dt = lastFrame <= 0f ? 0.016f : Math.min(0.06f, now - lastFrame);
         lastFrame = now;
         engine.update(dt);
+        float moveAmt = Math.min(1f, (float) Math.sqrt(engine.moveX * engine.moveX + engine.moveY * engine.moveY));
+        if (engine.running && !engine.paused) ownBob += dt * (3.2f + 6.4f * moveAmt) * (moveAmt > 0.06f ? 1f : 0.25f);
         drawHudCanvas();
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hudTex);
@@ -203,7 +206,7 @@ final class GameRenderer implements GLSurfaceView.Renderer {
             engine.pos[1],
             engine.pos[2] + right[2]*eyeOffset
         };
-        float[] view = Math3D.view(eye, yaw, pitch, engine.viewRoll);
+        float[] view = Math3D.view(eye, yaw, pitch, engine.viewRoll + engine.dodgeLean);
         float[] vp = Math3D.mul(proj, view);
         float[] invVP = Math3D.invert(vp);
 
@@ -259,6 +262,7 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         float[] vmVP = Math3D.mul(vmProj, Math3D.translation(-eyeOffset, 0f, 0f));
         float[] camRight = new float[] {1,0,0};
         float[] camUp = new float[] {0,1,0};
+        drawOwnBody(vp, eye, yaw);
         drawViewmodel(vmVP);
         engine.effects.render(batch, camRight, camUp, textures, vp);
         drawHudQuad(vmVP);
@@ -315,6 +319,79 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         }
     }
 
+    /** Visible player body: torso, legs and arms anchored under the camera (VR + first person). */
+    private void drawOwnBody(float[] vp, float[] eye, float yaw) {
+        if (!engine.settings.ownBody || !engine.running || !engine.alive) return;
+        GLES30.glUniformMatrix4fv(sceneU[1], 1, false, vp, 0);
+        GLES30.glUniform1f(sceneU[5], 0f);
+        GLES30.glUniform1f(sceneU[12], 0f);
+        GLES30.glUniform1f(sceneU[13], 0f);
+        GLES30.glUniform3f(sceneU[15], 0f, 0f, 0f);
+
+        float groundY = eye[1] - engine.eyeHeight;
+        float moveAmt = Math.min(1f, (float) Math.sqrt(engine.moveX * engine.moveX + engine.moveY * engine.moveY));
+        float swing = (float) Math.sin(ownBob) * 0.40f * moveAmt * (engine.grounded ? 1f : 0.2f);
+        float bob = (float) Math.abs(Math.sin(ownBob)) * 0.03f * moveAmt;
+        float crouchDrop = engine.crouching ? 0.12f : 0f;
+
+        float[] base = Math3D.mul(
+                Math3D.mul(Math3D.translation(engine.pos[0], groundY, engine.pos[2]), Math3D.rotY(yaw)),
+                Math3D.translation(0f, bob - crouchDrop, 0f));
+
+        // Dark tactical uniform
+        GLES30.glUniform3f(sceneU[7], 0.30f, 0.36f, 0.32f);
+        drawPart(engine.botMeshes.torso, Math3D.mul(base, Math3D.mul(Math3D.translation(0f, 1.16f, 0f),
+                Math3D.scaling(0.94f, 1.02f, 0.9f))));
+        // Belt / vest strap accent
+        GLES30.glUniform3f(sceneU[7], 0.16f, 0.18f, 0.16f);
+        drawPart(engine.botMeshes.torso, Math3D.mul(base, Math3D.mul(Math3D.translation(0f, 0.96f, 0f),
+                Math3D.scaling(0.98f, 0.22f, 0.94f))));
+
+        // Legs with walk cycle
+        GLES30.glUniform3f(sceneU[7], 0.26f, 0.30f, 0.27f);
+        for (int s = -1; s <= 1; s += 2) {
+            float[] hip = Math3D.mul(base, Math3D.mul(Math3D.translation(s * 0.14f, 0.90f, 0f),
+                    Math3D.rotX(swing * s)));
+            drawPart(engine.botMeshes.thigh, hip);
+            float bend = Math.max(0f, -swing * s) * 0.9f;
+            float[] kneeWorld = Math3D.mul(base, Math3D.mul(Math3D.translation(s * 0.14f, 0.90f, 0f),
+                    Math3D.mul(Math3D.rotX(swing * s), Math3D.translation(0f, -0.44f, 0f))));
+            drawPart(engine.botMeshes.shin, Math3D.mul(kneeWorld, Math3D.rotX(bend)));
+            float[] boot = Math3D.mul(kneeWorld, Math3D.mul(Math3D.rotX(bend), Math3D.mul(
+                    Math3D.translation(0f, -0.42f, 0.03f), Math3D.scaling(1.1f, 0.5f, 2.1f))));
+            GLES30.glUniform3f(sceneU[7], 0.12f, 0.13f, 0.12f);
+            drawPart(engine.botMeshes.thigh, boot);
+            GLES30.glUniform3f(sceneU[7], 0.26f, 0.30f, 0.27f);
+        }
+
+        // Arms reaching forward to the weapon, swaying with the aim
+        float pitchAim = Math3D.clamp(engine.pitch, -0.9f, 0.9f);
+        for (int s = -1; s <= 1; s += 2) {
+            float ax = s * 0.24f;
+            float reach = s > 0 ? -1.30f : -1.05f;
+            float[] upper = Math3D.mul(base, Math3D.mul(Math3D.translation(ax, 1.40f, 0f),
+                    Math3D.rotX(reach + pitchAim * 0.8f + engine.viewmodelY * 0.35f)));
+            drawPart(engine.botMeshes.upperArm, Math3D.mul(upper, Math3D.scaling(1f, 1.05f, 1f)));
+            float[] lower = Math3D.mul(base, Math3D.mul(Math3D.translation(ax, 1.40f, 0f),
+                    Math3D.mul(Math3D.rotX(reach - 0.35f + pitchAim * 0.8f),
+                            Math3D.translation(s * 0.05f, -0.30f, 0f))));
+            drawPart(engine.botMeshes.lowerArm, lower);
+            // Gloved hands at the end of the forearms
+            GLES30.glUniform3f(sceneU[7], 0.68f, 0.70f, 0.62f);
+            float[] hand = Math3D.mul(lower, Math3D.mul(Math3D.translation(0f, -0.30f, 0f),
+                    Math3D.scaling(0.9f, 0.9f, 0.9f)));
+            drawPart(handMesh, hand);
+            GLES30.glUniform3f(sceneU[7], 0.28f, 0.33f, 0.30f);
+        }
+        // Shoulder pads keep the silhouette readable in stereo
+        GLES30.glUniform3f(sceneU[7], 0.20f, 0.24f, 0.21f);
+        for (int s = -1; s <= 1; s += 2) {
+            drawPart(engine.botMeshes.upperArm, Math3D.mul(base, Math3D.mul(
+                    Math3D.translation(s * 0.27f, 1.44f, 0f), Math3D.scaling(1.25f, 0.55f, 1.2f))));
+        }
+        GLES30.glUniform3fv(sceneU[7], 1, WHITE, 0);
+    }
+
     private float[] botBase(Bot bot) {
         float y = bot.pos[1];
         float fall = bot.alive ? 0f : Math.min(1f, bot.deathTime * 2.5f) * 1.48f;
@@ -352,6 +429,7 @@ final class GameRenderer implements GLSurfaceView.Renderer {
             float conf = Math.max(engine.handTracker.leftConfidence, engine.handTracker.rightConfidence);
             bx = Math3D.lerp(bx, engine.handTracker.rightPos[0] * 0.22f, conf * 0.75f);
             by = Math3D.lerp(by, engine.handTracker.rightPos[1] * 0.16f - 0.14f, conf * 0.75f);
+            bz += engine.handDepth * 0.07f;
         }
 
         GLES30.glUniformMatrix4fv(sceneU[1], 1, false, vmVP, 0);
@@ -457,23 +535,23 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         hudCanvas.drawRect(20, 328, 20 + 160f * (engine.health / 100f), 338, p);
         p.setColor(Color.WHITE);
         p.setTextSize(14f);
-        hudCanvas.drawString("HP " + (int) engine.health, 20, 322, p);
+        hudCanvas.drawText("HP " + (int) engine.health, 20, 322, p);
         // Ammo & weapon
         p.setColor(Color.parseColor("#AA111820"));
         hudCanvas.drawRect(446, 292, 626, 348, p);
         p.setTextAlign(Paint.Align.RIGHT);
         p.setColor(Color.parseColor("#FFA858"));
         p.setTextSize(28f);
-        hudCanvas.drawString(w.mag + " / " + w.reserve, 616, 320, p);
+        hudCanvas.drawText(w.mag + " / " + w.reserve, 616, 320, p);
         p.setColor(Color.WHITE);
         p.setTextSize(12f);
-        hudCanvas.drawString(w.def.name, 616, 338, p);
+        hudCanvas.drawText(w.def.name, 616, 338, p);
         p.setTextAlign(Paint.Align.LEFT);
         if (w.reloadLeft > 0f) {
             p.setColor(Color.parseColor("#FFD280"));
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(15f);
-            hudCanvas.drawString("ПЕРЕЗАРЯДКА...", cx, cy + 52, p);
+            hudCanvas.drawText("ПЕРЕЗАРЯДКА...", cx, cy + 52, p);
             p.setTextAlign(Paint.Align.LEFT);
         }
         // Top status
@@ -481,17 +559,37 @@ final class GameRenderer implements GLSurfaceView.Renderer {
         hudCanvas.drawRect(12, 10, 262, 62, p);
         p.setTextSize(13f);
         p.setColor(Color.parseColor("#FFA858"));
-        hudCanvas.drawString("ВОЛНА " + engine.wave + "   УБИЙСТВА " + engine.kills, 20, 30, p);
+        hudCanvas.drawText("ВОЛНА " + engine.wave + "   УБИЙСТВА " + engine.kills, 20, 30, p);
         p.setColor(Color.WHITE);
         p.setTextSize(10f);
         String mode = engine.controlMode == 2 ? "ТРЕКИНГ РУК" : (engine.controlMode == 1 ? "ГЕЙМПАД" : "СЕНСОР");
-        hudCanvas.drawString(mode + (engine.settings.vrMode ? " · VR" : " · ЭКРАН")
+        hudCanvas.drawText(mode + (engine.settings.vrMode ? " · VR" : " · ЭКРАН")
                 + " · " + Settings.difficultyName(engine.settings.difficulty), 20, 48, p);
+        // Bullet-time energy bar + dodge readiness
+        p.setColor(Color.parseColor("#AA111820"));
+        hudCanvas.drawRect(190, 306, 330, 342, p);
+        p.setColor(Color.parseColor("#202A31"));
+        hudCanvas.drawRect(196, 324, 324, 334, p);
+        float sm = engine.slowMoFraction();
+        p.setColor(engine.timeScale < 0.9f ? Color.parseColor("#59C8FF") : Color.parseColor("#7A8A94"));
+        hudCanvas.drawRect(196, 324, 196 + 128f * sm, 334, p);
+        p.setColor(engine.timeScale < 0.9f ? Color.parseColor("#9FE4FF") : Color.WHITE);
+        p.setTextSize(11f);
+        hudCanvas.drawText("ЗАМЕДЛЕНИЕ", 196, 320, p);
+        p.setColor(engine.dodgeReady() ? Color.parseColor("#5BE08A") : Color.parseColor("#7A8A94"));
+        hudCanvas.drawText(engine.dodgeReady() ? "УКЛОН ✓" : "УКЛОН …", 262, 320, p);
+        if (engine.combatHintTime > 0f) {
+            p.setColor(Color.parseColor("#9FE4FF"));
+            p.setTextSize(13f);
+            p.setTextAlign(Paint.Align.CENTER);
+            hudCanvas.drawText(engine.combatHint, 320, 250 - 30f * (1.6f - engine.combatHintTime), p);
+            p.setTextAlign(Paint.Align.LEFT);
+        }
         if (engine.killFeedTime > 0f) {
             p.setTextAlign(Paint.Align.RIGHT);
             p.setColor(engine.headshotFeed ? Color.parseColor("#FF7A4A") : Color.WHITE);
             p.setTextSize(12f);
-            hudCanvas.drawString(engine.killFeedText, 624, 28, p);
+            hudCanvas.drawText(engine.killFeedText, 624, 28, p);
             p.setTextAlign(Paint.Align.LEFT);
         }
         if (engine.damageFlash > 0f) {
@@ -508,9 +606,9 @@ final class GameRenderer implements GLSurfaceView.Renderer {
             p.setTextAlign(Paint.Align.CENTER);
             p.setColor(Color.WHITE);
             p.setTextSize(30f);
-            hudCanvas.drawString("ВЫ ПОГИБЛИ", 320, 168, p);
+            hudCanvas.drawText("ВЫ ПОГИБЛИ", 320, 168, p);
             p.setTextSize(14f);
-            hudCanvas.drawString("ВОЗРОЖДЕНИЕ ЧЕРЕЗ " + Math.max(0, (int) (3.5f - engine.deathTimer)) + " СЕК", 320, 198, p);
+            hudCanvas.drawText("ВОЗРОЖДЕНИЕ ЧЕРЕЗ " + Math.max(0, (int) (3.5f - engine.deathTimer)) + " СЕК", 320, 198, p);
             p.setTextAlign(Paint.Align.LEFT);
         }
     }

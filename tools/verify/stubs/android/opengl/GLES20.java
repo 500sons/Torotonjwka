@@ -1,0 +1,1 @@
+package android.opengl; public class GLES20 { public static void glBufferSubData(int t,int off,int size,java.nio.Buffer d){} }

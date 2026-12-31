@@ -1,0 +1,19 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local compile-check harness (downloaded WASM compiler, ~7 MB)
+.cache/
+tools/verify/package/
+tools/verify/*.tgz
+
+# OS noise
+.DS_Store
+Thumbs.db

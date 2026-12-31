@@ -17,6 +17,8 @@ final class Settings {
     boolean stationaryNpcs = true;
     boolean autoAimAssist = false;
     boolean invertY = false;
+    boolean ownBody = true;
+    boolean slowMotionEnabled = true;
     int quality = 1;            // 0 low, 1 medium, 2 high
     int difficulty = 1;         // 0 easy, 1 normal, 2 hard, 3 realistic
     int botCount = 8;
@@ -42,6 +44,8 @@ final class Settings {
         stationaryNpcs = prefs.getBoolean("stationary_npcs", stationaryNpcs);
         autoAimAssist = prefs.getBoolean("aim_assist", autoAimAssist);
         invertY = prefs.getBoolean("invert_y", invertY);
+        ownBody = prefs.getBoolean("own_body", ownBody);
+        slowMotionEnabled = prefs.getBoolean("slow_motion", slowMotionEnabled);
         quality = prefs.getInt("quality", quality);
         difficulty = prefs.getInt("difficulty", difficulty);
         botCount = prefs.getInt("bot_count", botCount);
@@ -64,6 +68,8 @@ final class Settings {
         e.putBoolean("stationary_npcs", stationaryNpcs);
         e.putBoolean("aim_assist", autoAimAssist);
         e.putBoolean("invert_y", invertY);
+        e.putBoolean("own_body", ownBody);
+        e.putBoolean("slow_motion", slowMotionEnabled);
         e.putInt("quality", quality);
         e.putInt("difficulty", difficulty);
         e.putInt("bot_count", botCount);

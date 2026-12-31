@@ -1,6 +1,5 @@
 package com.ironvanguard.vr;
 
-import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.content.Context;
@@ -14,6 +13,7 @@ final class SoundEngine {
     private final short[][] clips = new short[COUNT][];
     private final AudioTrack[] pool = new AudioTrack[10];
     private final short[] scratch = new short[24000];
+    private final short[] stereo = new short[48000];
     private final int rate;
     private int cursor = 0;
     private boolean enabled = true;
@@ -26,13 +26,10 @@ final class SoundEngine {
             try { r = Integer.parseInt(am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)); } catch (Exception ignored) {}
         }
         rate = r > 8000 ? r : 44100;
-        AudioAttributes attr = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build();
         for (int i = 0; i < pool.length; i++) {
-            pool[i] = new AudioTrack(attr, rate, android.media.AudioFormat.CHANNEL_OUT_MONO,
-                    android.media.AudioFormat.ENCODING_PCM_16BIT, 24000 * 2, AudioTrack.MODE_STATIC);
+            pool[i] = new AudioTrack(AudioManager.STREAM_MUSIC, rate,
+                    android.media.AudioFormat.CHANNEL_OUT_STEREO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT, 48000 * 2, AudioTrack.MODE_STATIC);
         }
         generate();
     }
@@ -189,8 +186,15 @@ final class SoundEngine {
                 }
             }
             track.setVolume(Math3D.clamp(volume, 0f, 1f));
-            track.setStereoPosition(Math3D.clamp(pan, -1f, 1f));
-            track.write(scratch, 0, n);
+            float p = Math3D.clamp(pan, -1f, 1f);
+            float gainL = (float) Math.sqrt((1f - p) * 0.5f) * 1.4142f;
+            float gainR = (float) Math.sqrt((1f + p) * 0.5f) * 1.4142f;
+            for (int i = 0; i < n; i++) {
+                int s = scratch[i];
+                stereo[i*2] = (short) Math3D.clamp(s * gainL, -32768f, 32767f);
+                stereo[i*2+1] = (short) Math3D.clamp(s * gainR, -32768f, 32767f);
+            }
+            track.write(stereo, 0, n * 2);
             track.play();
         } catch (Exception ignored) {}
     }

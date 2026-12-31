@@ -1,0 +1,1 @@
+package com.google.mediapipe.tasks.vision.handlandmarker; import java.util.List; public class HandLandmarkerResult { public List<List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>> landmarks(){return null;} }
